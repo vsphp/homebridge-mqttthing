@@ -1,7 +1,5 @@
 [![npm](https://badgen.net/npm/v/homebridge-mqttthing/latest)](https://www.npmjs.com/package/homebridge-mqttthing)
 [![npm](https://badgen.net/npm/dt/homebridge-mqttthing)](https://www.npmjs.com/package/homebridge-mqttthing)
-[![Discord](https://img.shields.io/discord/432663330281226270?color=728ED5&logo=discord&label=discord)](https://discord.gg/MTpeMC)
-[![verified-by-homebridge](https://badgen.net/badge/homebridge/verified/purple)](https://github.com/homebridge/homebridge/wiki/Verified-Plugins)
 
 # Homebridge MQTT-Thing
 [Homebridge MQTT-Thing](https://www.npmjs.com/package/homebridge-mqttthing) is a plugin for [Homebridge](https://github.com/homebridge/homebridge) allowing the integration of [many different accessory types](#supported-accessories) using MQTT.
@@ -16,6 +14,8 @@
 MQTT-Thing allows a wide range of Homekit accessory types to be integrated using MQTT, and has some quite flexible configuration options which are very helpful in many scenarios. However, if you want quick and simple integration with Zigbee devices exposed through Zigbee2MQTT you should also consider the [z2m plugin](https://z2m.dev/).
 
 ## Compatibility with previous versions
+
+**From version 2.0, accessories can be configured in a platform.** Existing configurations keep working, but can no longer be edited in the settings form of the Homebridge UI until they are [moved to the platform](docs/Configuration.md#moving-accessories-to-the-platform).
 
 **From version 1.1.51, MQTT-Thing requires Node.js 20.19+, 22.12+, 24.12+ or 26.**
 

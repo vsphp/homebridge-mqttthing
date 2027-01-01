@@ -1,7 +1,5 @@
 [![npm](https://badgen.net/npm/v/homebridge-mqttthing/latest)](https://www.npmjs.com/package/homebridge-mqttthing)
 [![npm](https://badgen.net/npm/dt/homebridge-mqttthing)](https://www.npmjs.com/package/homebridge-mqttthing)
-[![Discord](https://img.shields.io/discord/432663330281226270?color=728ED5&logo=discord&label=discord)](https://discord.gg/MTpeMC)
-[![verified-by-homebridge](https://badgen.net/badge/homebridge/verified/purple)](https://github.com/homebridge/homebridge/wiki/Verified-Plugins)
 
 # Homebridge MQTT-Thing: Configuration
 
@@ -17,6 +15,8 @@ MQTT topics used fall into two categories:
 
 **All values shown below (often within <>) are comments/descriptions, and should not be copied into your configuration file. For an example of an actual configuration file, please see `test/config.json`.**
 
+   * [Platform](#platform)
+   * [Moving accessories to the platform](#moving-accessories-to-the-platform)
    * [General Settings](#general-settings)
    * [MQTT Settings](#mqtt-settings)
    * [MQTT Topics](#mqtt-topics)
@@ -31,6 +31,63 @@ MQTT topics used fall into two categories:
    * [Validation](#validation)
    * [Accessories](#accessories)
    * [Grouped Accessories](#grouped-accessories)
+
+## Platform
+
+Add the accessories to the `accessories` list of the `mqttthing` platform. This is what the settings form in the Homebridge UI does:
+
+```javascript
+"platforms": [
+    {
+        "platform": "mqttthing",
+        "name": "MQTTThing",
+        "url": "mqtt://192.168.1.235:1883",
+        "username": "MQTT_username",
+        "password": "MQTT_password",
+        "accessories": [
+            {
+                "type": "lightbulb",
+                "name": "My lightbulb",
+                "topics": { "getOn": "light/get", "setOn": "light/set" }
+            },
+            {
+                "type": "smokeSensor",
+                "name": "My smoke sensor",
+                "topics": { "getSmokeDetected": "smoke/get" }
+            }
+        ]
+    }
+]
+```
+
+Each accessory has the same settings as described below, but without `accessory`. Names must be unique within the platform.
+
+These settings of the platform are used by all accessories which don't have their own:
+
+   * `logMqtt` and `codec`
+   * `url`, `username`, `password`, `mqttOptions` and `mqttPubOptions`. Accessories with their own `url` don't use any of these, so that passwords aren't sent to another broker.
+
+Accessories can also still be configured separately in the `accessories` section of `config.json`, as in version 1. The settings form in the Homebridge UI doesn't show those, so they must be edited in the JSON editor.
+
+### Differences from separate accessories
+
+Accessories in the platform only show HomeKit what is really known:
+
+   * An accessory shows "No Response" until the first valid message has been received on its `getXXX` topic. Publish states as **retained** messages to have them immediately after a restart, or use [startPub](#publishing-values-on-start-up) to ask the device for its state.
+   * An accessory shows "No Response" after a minute without a connection to the MQTT server.
+   * Commands fail if there is no connection, and aren't sent later.
+   * An accessory with invalid MQTT settings shows "No Response", rather than being removed from HomeKit.
+
+### Moving accessories to the platform
+
+Accessories keep their room, name and automations in HomeKit if they stay on the same bridge, with the same `name`.
+
+1. Make a backup of Homebridge.
+2. In `config.json`, add the platform as shown above. Move each accessory from the top-level `accessories` section to the `accessories` list of the platform, and remove its `"accessory": "mqttthing"` line. Don't change its `name`, or its `uuid_base` if it has one.
+3. If the accessories use a child bridge, move their `_bridge` setting to the platform without changing it. Accessories on different child bridges need a platform each, with the `_bridge` setting of that child bridge.
+4. Save everything in one go, and then restart Homebridge. If Homebridge is restarted while an accessory is missing from the configuration, HomeKit forgets its room and automations.
+
+To change the name of an accessory later without losing its room and automations, add `"uuid_base"` with its old name as the value.
 
 ## Common Settings
 
@@ -72,7 +129,7 @@ The following settings apply to all device types:
 
 ### General Settings
 
-`accessory` - must always be set to the value `mqttthing` in order to use **homebridge-mqttthing**
+`accessory` - must be set to the value `mqttthing` for an accessory outside of the [platform](#platform), in order to use **homebridge-mqttthing**
 
 `type` - one of the supported accessory types listed below
 
@@ -294,7 +351,7 @@ Sonoff-sv-temperature: 19
 
 Following recent advice from Homebridge, MQTT-Thing attempts to validate that properties are only set to values of the correct types. Attempting to set a value to the wrong type or outside valid ranges will result in it being rejected with an error like "Ignoring invalid values [x] for <property> - not an integer".
 
-You may also see validation messages like "Unable to validate x, format [y]" which indicate gaps in the validation logic. Please report these through Github issues or on the Discord channel.
+You may also see validation messages like "Unable to validate x, format [y]" which indicate gaps in the validation logic. Please report these through [GitHub issues](https://github.com/arachnetech/homebridge-mqttthing/issues).
 
 If validation causes issues for your configuration, it can be disabled for an accessory by setting set `validate` configuration setting to `false`.
 
