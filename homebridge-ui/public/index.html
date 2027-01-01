@@ -9,7 +9,10 @@
             <p class="mb-2" id="old-text"></p>
             <button type="button" class="btn btn-primary" id="show-move">Move my accessories</button>
         </div>
-        <div class="alert alert-success" id="moved" role="status" hidden></div>
+        <div class="alert alert-success" id="saved" role="status" hidden>
+            <p class="mb-2" id="saved-text"></p>
+            <button type="button" class="btn btn-primary" id="restart">Restart Homebridge</button>
+        </div>
         <div id="platforms"></div>
     </div>
 
@@ -40,9 +43,11 @@
         <textarea class="form-control" id="json" rows="22" spellcheck="false" aria-label="JSON" hidden></textarea>
     </div>
 
-    <div class="mt-3" id="save-bar" hidden>
-        <div class="alert alert-success mb-2" id="saved" role="status" hidden></div>
-        <div class="text-end"><button type="button" class="btn btn-primary" id="save">Save changes</button></div>
+    <div id="save-bar" hidden>
+        <div class="my-2 d-flex align-items-center">
+            <span class="small me-auto">This change needs a restart of Homebridge, so save it here.</span>
+            <button type="button" class="btn btn-primary ms-2" id="save">Save</button>
+        </div>
     </div>
 </div>
 

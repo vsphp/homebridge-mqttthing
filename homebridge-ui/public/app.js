@@ -15,9 +15,7 @@
     let hasChanges = false;
     let original; // platforms when the page was opened
     let isMoved = false;
-    // The Homebridge UI asks to restart all child bridges of the plugin after saving, whatever was changed. If there are any,
-    // the page has its own button to save, and shows what really must be restarted.
-    let hasOwnSave = false;
+    let hasChildBridges = false;
     let form = null;
     let jsonError = null;
     let old = { accessories: [], problems: [] }; // accessories outside of a platform
@@ -38,14 +36,29 @@
         return !jsonError && platforms.every( ( platform ) => !getProblems( platform.accessories ).some( Boolean ) );
     }
 
+    //! If the plugin has child bridges, the Homebridge UI offers to restart those after saving, even if only a restart of Homebridge
+    //! makes it use the changes. So the page saves such changes itself, and then offers to restart Homebridge.
+    function needsOwnSave() {
+        return hasChildBridges && ( isMoved || getRestarts( original, platforms ).homebridge );
+    }
+
     function showSaveButton() {
-        $( 'save-bar' ).hidden = !hasOwnSave;
-        $( 'save' ).disabled = !hasChanges || !isValid();
-        if( hasOwnSave || !isValid() ) {
+        const isOwn = needsOwnSave();
+        $( 'save-bar' ).hidden = !isOwn || !hasChanges;
+        $( 'save' ).disabled = !isValid();
+        if( isOwn || !isValid() ) {
             homebridge.disableSaveButton();
         } else {
             homebridge.enableSaveButton();
         }
+    }
+
+    function showSaved( text ) {
+        $( 'saved-text' ).textContent = text;
+        $( 'saved' ).hidden = false;
+        showList();
+        showSaveButton();
+        $( 'saved' ).scrollIntoView( { block: 'center' } );
     }
 
     //! Pass the configuration to the Homebridge UI, which doesn't save it yet
@@ -63,34 +76,21 @@
         await sendConfig();
     }
 
-    function getRestartText() {
-        const { homebridge: all, bridges } = getRestarts( original, platforms );
-        if( all || isMoved ) {
-            return 'Restart Homebridge to use the changes.';
-        }
-        if( !bridges.length ) {
-            return 'Nothing was changed, so no restart is needed.';
-        }
-        return `Restart the child bridge${bridges.length > 1 ? 's' : ''} ${bridges.map( ( name ) => `"${name}"` ).join( ', ' )} to use the changes.`;
-    }
-
     async function save() {
         $( 'save' ).disabled = true;
         await closeForm();
+        showList();
         if( isValid() ) {
             try {
                 await sendConfig();
                 await homebridge.savePluginConfig();
                 hasChanges = false;
                 setSavedNames();
-                $( 'saved' ).textContent = `Saved. ${getRestartText()}`;
-                $( 'saved' ).hidden = false;
-                $( 'moved' ).hidden = true;
+                showSaved( 'Saved. Restart Homebridge to use the changes.' );
             } catch( ex ) {
                 homebridge.toast.error( ( ex && ex.message ) || 'The settings could not be saved.' );
             }
         }
-        showList();
         showSaveButton();
     }
 
@@ -230,10 +230,8 @@
             setPlatforms( result.platforms );
             await sendConfig();
             isMoved = true;
-            $( 'moved' ).textContent = `${count === 1 ? '1 accessory was' : `${count} accessories were`} moved and saved. ` +
-                `Restart Homebridge to use them in their new place. The backup is called ${result.backup}.`;
-            $( 'moved' ).hidden = false;
-            showList();
+            showSaved( `${count === 1 ? '1 accessory was' : `${count} accessories were`} moved and saved. ` +
+                `Restart Homebridge to use them in their new place. The backup is called ${result.backup}.` );
         } catch( ex ) {
             $( 'move-problem' ).hidden = false;
             $( 'move-problem' ).textContent = `The accessories were not moved: ${ex.message || 'unknown error'}`;
@@ -352,6 +350,8 @@
     $( 'cancel-move' ).addEventListener( 'click', showList );
     $( 'confirm-move' ).addEventListener( 'click', move );
     $( 'save' ).addEventListener( 'click', save );
+    // this page of the Homebridge UI restarts Homebridge. It can only be opened in a new tab from here.
+    $( 'restart' ).addEventListener( 'click', () => window.open( '/restart', '_blank', 'noopener' ) );
 
     setPlatforms( await homebridge.getPluginConfig() );
     original = JSON.parse( JSON.stringify( platforms ) );
@@ -360,7 +360,7 @@
     } catch( ex ) {
         // moving isn't available
     }
-    hasOwnSave = platforms.some( ( platform ) => platform._bridge ) || old.accessories.some( ( accessory ) => accessory.bridge );
+    hasChildBridges = platforms.some( ( platform ) => platform._bridge ) || old.accessories.some( ( accessory ) => accessory.bridge );
     showSaveButton();
     showList();
 } )();
