@@ -85,7 +85,7 @@ Accessories in the platform only show HomeKit what is really known:
 
 Accessories keep their room, name and automations in HomeKit if they stay on the same bridge, with the same `name`.
 
-In the Homebridge UI, open the settings of this plugin and click **Move my accessories**. It makes a backup of `config.json`, and moves all accessories at once. Accessories on child bridges stay on them, with a platform for each child bridge. Click Save afterwards, and then restart Homebridge.
+In the Homebridge UI, open the settings of this plugin and click **Move my accessories**. It makes a backup of `config.json`, and moves all accessories at once. Accessories on child bridges stay on them, with a platform for each child bridge. Restart Homebridge afterwards.
 
 To go back, restore the backup under JSON Config in the Homebridge UI, and then restart Homebridge.
 

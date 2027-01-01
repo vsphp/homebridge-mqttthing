@@ -4,7 +4,7 @@
 const { test } = require( 'node:test' );
 const assert = require( 'node:assert/strict' );
 const pluginSchema = require( '../config.schema.json' );
-const { splitSchema, applyForm, toForm, getTypes, getProblems, getLayoutKeys, keepId } = require( '../homebridge-ui/public/merge.js' );
+const { splitSchema, applyForm, toForm, getTypes, getProblems, getLayoutKeys, keepId, getRestarts } = require( '../homebridge-ui/public/merge.js' );
 
 const forms = splitSchema( pluginSchema );
 const clone = ( value ) => JSON.parse( JSON.stringify( value ) );
@@ -110,4 +110,18 @@ test( 'settings: schema is split into working forms', () => {
     assert.ok( !JSON.stringify( forms ).includes( 'accessories[]' ) );
     assert.ok( getLayoutKeys( forms.accessory.layout ).includes( 'topics.getOn' ) );
     assert.ok( getLayoutKeys( forms.platform.layout ).includes( 'url' ) );
+} );
+
+test( 'settings: only bridges with changes must be restarted', () => {
+    const platform = ( name, username, accessories ) => ( { platform: 'mqttthing', name, accessories, ...( username && { _bridge: { username, name } } ) } );
+    const [ main, one, two ] = [ platform( 'Main', '', [ { name: 'a' } ] ), platform( 'One', '0E:00:00:00:00:01', [ { name: 'b', type: 'switch' } ] ),
+        platform( 'Two', '0E:00:00:00:00:02', [] ) ];
+    const before = [ main, one, two ];
+    const none = { homebridge: false, bridges: [] };
+    const all = { homebridge: true, bridges: [] };
+    assert.deepEqual( getRestarts( before, before ), none );
+    assert.deepEqual( getRestarts( before, [ main, { ...one, accessories: [ { type: 'switch', name: 'b' } ] }, two ] ), none );
+    assert.deepEqual( getRestarts( before, [ main, { ...one, url: 'x' }, two ] ), { homebridge: false, bridges: [ 'One' ] } );
+    assert.deepEqual( getRestarts( before, [ { ...main, url: 'x' }, one, two ] ), all );
+    assert.deepEqual( getRestarts( before, [ main, one ] ), all );
 } );

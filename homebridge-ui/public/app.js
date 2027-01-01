@@ -5,7 +5,7 @@
 
 ( async() => {
     const $ = ( id ) => document.getElementById( id );
-    const { splitSchema, applyForm, toForm, getTypes, getProblems, keepId, isObject } = mqttthing;
+    const { splitSchema, applyForm, toForm, getTypes, getProblems, keepId, getRestarts, isObject } = mqttthing;
 
     const forms = splitSchema( await homebridge.getPluginConfigSchema() );
     const types = getTypes( forms.accessory );
@@ -13,6 +13,11 @@
     let platforms;
     let savedNames; // names with which the accessories were saved, as HomeKit identifies them by name (in the order of each list)
     let hasChanges = false;
+    let original; // platforms when the page was opened
+    let isMoved = false;
+    // The Homebridge UI asks to restart all child bridges of the plugin after saving, whatever was changed. If there are any,
+    // the page has its own button to save, and shows what really must be restarted.
+    let hasOwnSave = false;
     let form = null;
     let jsonError = null;
     let old = { accessories: [], problems: [] }; // accessories outside of a platform
@@ -22,19 +27,71 @@
         for( const platform of platforms ) {
             platform.accessories = ( Array.isArray( platform.accessories ) ? platform.accessories : [] ).filter( isObject );
         }
+        setSavedNames();
+    }
+
+    function setSavedNames() {
         savedNames = platforms.map( ( platform ) => platform.accessories.map( ( accessory ) => accessory.name ) );
     }
 
-    //! Pass the configuration to Homebridge, which saves it when the user clicks Save
+    function isValid() {
+        return !jsonError && platforms.every( ( platform ) => !getProblems( platform.accessories ).some( Boolean ) );
+    }
+
+    function showSaveButton() {
+        $( 'save-bar' ).hidden = !hasOwnSave;
+        $( 'save' ).disabled = !hasChanges || !isValid();
+        if( hasOwnSave || !isValid() ) {
+            homebridge.disableSaveButton();
+        } else {
+            homebridge.enableSaveButton();
+        }
+    }
+
+    //! Pass the configuration to the Homebridge UI, which doesn't save it yet
+    async function sendConfig() {
+        // It merges each platform with the previous one at the same position, which would keep settings (and child bridges)
+        // which were removed. So remove all platforms first.
+        homebridge.updatePluginConfig( [] );
+        await homebridge.updatePluginConfig( platforms );
+    }
+
     async function update() {
         hasChanges = true;
-        await homebridge.updatePluginConfig( platforms );
-        const isValid = !jsonError && platforms.every( ( platform ) => !getProblems( platform.accessories ).some( Boolean ) );
-        if( isValid ) {
-            homebridge.enableSaveButton();
-        } else {
-            homebridge.disableSaveButton();
+        $( 'saved' ).hidden = true;
+        showSaveButton();
+        await sendConfig();
+    }
+
+    function getRestartText() {
+        const { homebridge: all, bridges } = getRestarts( original, platforms );
+        if( all || isMoved ) {
+            return 'Restart Homebridge to use the changes.';
         }
+        if( !bridges.length ) {
+            return 'Nothing was changed, so no restart is needed.';
+        }
+        return `Restart the child bridge${bridges.length > 1 ? 's' : ''} ${bridges.map( ( name ) => `"${name}"` ).join( ', ' )} to use the changes.`;
+    }
+
+    async function save() {
+        $( 'save' ).disabled = true;
+        await closeForm();
+        if( isValid() ) {
+            try {
+                await sendConfig();
+                await homebridge.savePluginConfig();
+                hasChanges = false;
+                setSavedNames();
+                $( 'saved' ).textContent = `Saved. ${getRestartText()}`;
+                $( 'saved' ).hidden = false;
+                $( 'moved' ).hidden = true;
+            } catch( ex ) {
+                homebridge.toast.error( ( ex && ex.message ) || 'The settings could not be saved.' );
+            }
+        }
+        showList();
+        showSaveButton();
     }
 
     //! Close the form, after any change which the user has just made was received (Homebridge UI passes them on after 100 ms)
@@ -171,9 +228,10 @@
             old = { accessories: [], problems: [] };
             // the Homebridge UI still has the configuration from before, which it would save
             setPlatforms( result.platforms );
-            await homebridge.updatePluginConfig( platforms );
-            $( 'moved' ).textContent = `${count === 1 ? '1 accessory was' : `${count} accessories were`} moved. ` +
-                `Click Save, and then restart Homebridge. The backup is called ${result.backup}.`;
+            await sendConfig();
+            isMoved = true;
+            $( 'moved' ).textContent = `${count === 1 ? '1 accessory was' : `${count} accessories were`} moved and saved. ` +
+                `Restart Homebridge to use them in their new place. The backup is called ${result.backup}.`;
             $( 'moved' ).hidden = false;
             showList();
         } catch( ex ) {
@@ -260,12 +318,11 @@
 
     function editAccessory( platformIndex, index ) {
         const { accessories } = platforms[ platformIndex ];
-        const savedName = savedNames[ platformIndex ][ index ];
         edit( {
             definition: forms.accessory,
             get: () => accessories[ index ],
             set: ( value ) => {
-                accessories[ index ] = keepId( value, savedName );
+                accessories[ index ] = keepId( value, savedNames[ platformIndex ][ index ] );
             },
             getTitle: () => String( accessories[ index ].name || 'New accessory' ),
             getProblem: () => getProblems( accessories )[ index ],
@@ -294,12 +351,16 @@
     $( 'show-move' ).addEventListener( 'click', showMove );
     $( 'cancel-move' ).addEventListener( 'click', showList );
     $( 'confirm-move' ).addEventListener( 'click', move );
+    $( 'save' ).addEventListener( 'click', save );
 
     setPlatforms( await homebridge.getPluginConfig() );
+    original = JSON.parse( JSON.stringify( platforms ) );
     try {
         old = await homebridge.request( '/old-accessories' );
     } catch( ex ) {
         // moving isn't available
     }
+    hasOwnSave = platforms.some( ( platform ) => platform._bridge ) || old.accessories.some( ( accessory ) => accessory.bridge );
+    showSaveButton();
     showList();
 } )();
