@@ -9,10 +9,7 @@
             <p class="mb-2" id="old-text"></p>
             <button type="button" class="btn btn-primary" id="show-move">Move my accessories</button>
         </div>
-        <div class="alert alert-success" id="saved" role="status" hidden>
-            <p class="mb-2" id="saved-text"></p>
-            <button type="button" class="btn btn-primary" id="restart">Restart Homebridge</button>
-        </div>
+        <div class="alert alert-success" id="moved" role="status" hidden></div>
         <div id="platforms"></div>
     </div>
 
@@ -41,13 +38,6 @@
         <div class="alert alert-warning py-2 mb-2" id="problem" role="alert" hidden></div>
         <p class="small mb-2" id="note" hidden></p>
         <textarea class="form-control" id="json" rows="22" spellcheck="false" aria-label="JSON" hidden></textarea>
-    </div>
-
-    <div id="save-bar" hidden>
-        <div class="my-2 d-flex align-items-center">
-            <span class="small me-auto">This change needs a restart of Homebridge, so save it here.</span>
-            <button type="button" class="btn btn-primary ms-2" id="save">Save</button>
-        </div>
     </div>
 </div>
 

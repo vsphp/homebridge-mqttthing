@@ -172,30 +172,7 @@
         } );
     }
 
-    const getBridge = ( { _bridge } ) => isObject( _bridge ) ? String( _bridge.username ).toUpperCase() : '';
-
-    //! Get JSON which doesn't depend on the order of the settings
-    function toSortedJson( value ) {
-        return JSON.stringify( value, ( key, item ) => isObject( item ) ? Object.fromEntries( Object.entries( item ).sort( ( [ a ], [ b ] ) => a < b ? -1 : 1 ) ) : item );
-    }
-
-    //! Get what must be restarted after changing platforms: all of Homebridge, or the child bridges with these names
-    function getRestarts( before, after ) {
-        const bridges = [];
-        for( const id of new Set( [ ...before, ...after ].map( getBridge ) ) ) {
-            const [ old, current ] = [ before, after ].map( ( platforms ) => platforms.filter( ( platform ) => getBridge( platform ) === id ) );
-            if( toSortedJson( old ) !== toSortedJson( current ) ) {
-                if( !id || !old.length || !current.length ) {
-                    // only Homebridge itself can restart the main bridge, and add or remove child bridges
-                    return { homebridge: true, bridges: [] };
-                }
-                bridges.push( String( current[ 0 ]._bridge.name || current[ 0 ].name || id ) );
-            }
-        }
-        return { homebridge: false, bridges };
-    }
-
-    const api = { toForm, splitSchema, applyForm, getTypes, getProblems, getLayoutKeys, keepId, getRestarts, isObject };
+    const api = { toForm, splitSchema, applyForm, getTypes, getProblems, getLayoutKeys, keepId, isObject };
     if( typeof module !== 'undefined' ) {
         module.exports = api;
     } else {
