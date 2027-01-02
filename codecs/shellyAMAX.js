@@ -73,8 +73,9 @@ function init( params ) {
     let { log, config, publish, notify } = params;   
     let target_state="?", target_time=Date.now(), current_state="?",
         alt_trigger_state=null, AltTopic = null, msg = null,
-           relay_Arm_Topic = "/rcp",
-        relay_Disarm_Topic = relay_Arm_Topic
+        // Shelly Gen 2 and later receive commands on <name>/rpc
+        relay_Arm_Topic = config.AMAX.setState.Armed.name + "/rpc",
+        relay_Disarm_Topic = config.AMAX.setState.Disarmed.name + "/rpc";
         ArmTopic = "/status/input:" + config.AMAX.getState.Armed.id,
         TrigTopic = "/status/input:" + config.AMAX.getState.Triggered.id,
            AltTopic="/status/input:" + config.AMAX.getState.AltTriggered.id;
@@ -196,8 +197,10 @@ function init( params ) {
     //				publish(Switch, config.AMAX.setState.Disarmed.ACTIVE);
                 }
                 else {
-                    publish(Switch, JSON.stringify({'id': 123, src: 'user_1',
-                        method: 'Switch.Set', params: {'id': relay_id, 'on': config.AMAX.setState.Armed.ACTIVE}}));
+                    // Gen 2 needs a boolean
+                    const active = config.AMAX.setState[message == "AA" ? "Armed" : "Disarmed"].ACTIVE;
+                    publish(relay, JSON.stringify({'id': 123, src: 'user_1',
+                        method: 'Switch.Set', params: {'id': relay_id, 'on': active === "on" || active === true || active === 1}}));
   //      			setTimeout(publish(Switch, JSON.stringify({id: 123, src: 'user_1',
   //      				method: 'Switch.Set', params: {id: relay_ID, on: config.AMAX.setState.Disarmed.ACTIVE}})),100);
                 }

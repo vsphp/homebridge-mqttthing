@@ -437,6 +437,71 @@ module.exports = function( homebridgePackage ) {
         await until( () => messages.some( ( m ) => /^codec: Error while processing .*codec\/get.*oops/.test( m ) ), 'log message' );
     } );
 
+    test( 'damaged counter file is ignored, and replaced', async () => {
+        const eve = ( id ) => `E863F${id}-079E-48FF-8F27-9C2605A29F52`;
+        const find = ( { services }, id ) => services.flatMap( ( s ) => s.characteristics ).find( ( c ) => c.UUID === eve( id ) );
+        for( const [ type, topic, name, id, message ] of [
+            [ 'contactSensor', 'getContactSensorState', 'timesOpened', '129', 'true' ],
+            [ 'outlet', 'getWatts', 'totalConsumption', '10C', '100' ]
+        ] ) {
+            for( const [ i, [ content, expected ] ] of [
+                [ `{"${name}":7,"resetTotal":5}`, 7 ], // valid
+                [ `{"${name}":7,"rese`, 0 ], [ '', 0 ], [ 'null', 0 ], [ `{"${name}":null}`, 0 ] // damaged
+            ].entries() ) {
+                const accessoryName = `counter ${type} ${i}`;
+                const t = `counter/${type}/${i}`;
+                const file = path.join( storage, `${os.hostname().split( '.' )[ 0 ]}_${accessoryName}_cnt_persist.json` );
+                fs.writeFileSync( file, content );
+                const accessory = create( { type, name: accessoryName, history: true, topics: { [ topic ]: t } } );
+                await until( () => find( accessory, id ), `${accessoryName} to load` );
+                assert.equal( find( accessory, id ).value, expected, `${accessoryName}: ${content}` );
+
+                await send( t, message );
+                const saved = () => {
+                    try {
+                        return JSON.parse( fs.readFileSync( file, 'utf8' ) );
+                    } catch {
+                        return undefined;
+                    }
+                };
+                const after = type === 'contactSensor' ? expected + 1 : expected;
+                await until( () => Number.isFinite( saved()?.resetTotal ) && saved()[ name ] === after && !fs.existsSync( file + '.tmp' ), `${accessoryName} to be saved` );
+            }
+        }
+    } );
+
+    test( 'shellyAMAX codec arms and disarms, with each Shelly generation', async () => {
+        const input = ( id ) => ( { name: 'amax/in', id, ACTIVE: 1 } );
+        for( const [ generation, active, expected ] of [
+            [ 1, 'on', [ [ 'amax/arm/relay/0/command', 'on' ], [ 'amax/disarm/relay/1/command', 'on' ] ] ],
+            [ 2, 'on', [ [ 'amax/arm/rpc', { id: 0, on: true } ], [ 'amax/disarm/rpc', { id: 1, on: true } ] ] ],
+            [ 2, true, [ [ 'amax/arm/rpc', { id: 0, on: true } ], [ 'amax/disarm/rpc', { id: 1, on: true } ] ] ]
+        ] ) {
+            const target = create( {
+                type: 'securitySystem', name: `amax ${generation} ${active}`, codec: 'shellyAMAX', ShellyGen: generation,
+                targetStateValues: [ 'SA', 'AA', 'NA', 'D' ], currentStateValues: [ 'SA', 'AA', 'NA', 'D', 'T' ], restrictTargetState: [ 1, 3 ],
+                AMAX: {
+                    setState: { Armed: { name: 'amax/arm', id: 0, ACTIVE: active }, Disarmed: { name: 'amax/disarm', id: 1, ACTIVE: active } },
+                    getState: { Armed: input( 0 ), Triggered: input( 1 ), AltTriggered: input( 2 ) }
+                }
+            } ).get( C.SecuritySystemTargetState );
+            for( const [ i, value ] of [ 1, 3 ].entries() ) {
+                published.length = 0;
+                assert.equal( await setFromHomeKit( target, value ), true );
+                await until( () => published.length > 0, 'command' );
+                const [ topic, message ] = expected[ i ];
+                assert.equal( published[ 0 ].topic, topic );
+                if( generation === 1 ) {
+                    assert.equal( published[ 0 ].message, message );
+                } else {
+                    const { method, params } = JSON.parse( published[ 0 ].message );
+                    assert.equal( method, 'Switch.Set' );
+                    assert.deepEqual( params, message );
+                }
+            }
+        }
+    } );
+
     test( 'color light turned on by the device is shown as on', async () => {
         for( const [ set, get, message ] of [ [ 'setHSV', 'getHSV', '10,20,100' ], [ 'setRGB', 'getRGB', '255,0,0' ] ] ) {
             const on = create( { type: 'lightbulb', name: get, topics: { [ set ]: `${get}/set`, [ get ]: `${get}/get` } } ).get( C.On );
