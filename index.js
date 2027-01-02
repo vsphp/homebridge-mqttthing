@@ -165,6 +165,62 @@ function makeThing( log, accessoryConfig, api, strict = false ) {
                 return counterFile;
             }
 
+            //! Load saved counters, passing them to callback. Counters which are missing or damaged get their default value.
+            function loadCounters( counterFile, defaults, callback ) {
+                fs.readFile( counterFile, 'utf8', function( err, data ) {
+                    const counters = { ...defaults };
+                    if( err ) {
+                        log.debug( 'No saved counters loaded from ' + counterFile );
+                    } else {
+                        try {
+                            const saved = JSON.parse( data );
+                            for( const name of Object.keys( defaults ) ) {
+                                if( Number.isFinite( saved[ name ] ) ) {
+                                    counters[ name ] = saved[ name ];
+                                }
+                            }
+                        } catch( ex ) {
+                            // e.g. after a power failure while saving - don't let it stop Homebridge
+                            log.warn( `Ignoring damaged file ${counterFile}, so counters start from 0: ${ex.message}` );
+                        }
+                    }
+                    callback( counters );
+                } );
+            }
+
+            //! Create a function which saves counters. The file is replaced in one step, so that it's always complete.
+            function makeCounterSaver( counterFile ) {
+                const temporaryFile = counterFile + '.tmp';
+                let isSaving = false;
+                let next = null;
+
+                return function save( counters ) {
+                    if( isSaving ) {
+                        next = { ...counters }; // save the latest values afterwards
+                        return;
+                    }
+                    isSaving = true;
+                    const done = function( err ) {
+                        if( err ) {
+                            log( 'Error: cannot write file to save counters: ' + err.message );
+                        }
+                        isSaving = false;
+                        if( next ) {
+                            const counters = next;
+                            next = null;
+                            save( counters );
+                        }
+                    };
+                    fs.writeFile( temporaryFile, JSON.stringify( counters ), 'utf8', function( err ) {
+                        if( err ) {
+                            done( err );
+                        } else {
+                            fs.rename( temporaryFile, counterFile, done );
+                        }
+                    } );
+                };
+            }
+
             const c_mySetContext = { mqttthing: '---my-set-context--' };
 
             // constructor for fakegato-history options
@@ -1959,26 +2015,15 @@ function makeThing( log, accessoryConfig, api, strict = false ) {
 
                 // counterFile for saving 'timesOpened' and 'resetTotal'
                 const counterFile = historyCounterFile();
+                const saveCounters = makeCounterSaver( counterFile );
 
                 function writeCounterFile() {
-                    let saveObj = { timesOpened: state.timesOpened, resetTotal: state.resetTotal };
-                    fs.writeFile( counterFile, JSON.stringify( saveObj ), 'utf8', function( err ) {
-                        if( err ) {
-                            log( 'Error: cannot write file to save timesOpened' );
-                        }
-                    } );
+                    saveCounters( { timesOpened: state.timesOpened, resetTotal: state.resetTotal } );
                 }
 
                 // load TimesOpened counter from counterFile
-                fs.readFile( counterFile, 'utf8', function( err, data ) {
-                    let cnt = 0;
-                    let res = Math.floor( Date.now() / 1000 ) - 978307200;  // seconds since 01.01.2001
-                    if( err ) {
-                        log.debug( 'No data loaded for TimesOpened' );
-                    } else {
-                        cnt = JSON.parse( data ).timesOpened;
-                        res = JSON.parse( data ).resetTotal;
-                    }
+                const defaults = { timesOpened: 0, resetTotal: Math.floor( Date.now() / 1000 ) - 978307200 };  // seconds since 01.01.2001
+                loadCounters( counterFile, defaults, function( { timesOpened: cnt, resetTotal: res } ) {
                     service.addOptionalCharacteristic( Eve.Characteristics.TimesOpened ); // to avoid warnings
                     addCharacteristic( service, 'timesOpened', Eve.Characteristics.TimesOpened, cnt );
                     historySvc.addOptionalCharacteristic( Eve.Characteristics.ResetTotal ); // to avoid warnings
@@ -2617,27 +2662,16 @@ function makeThing( log, accessoryConfig, api, strict = false ) {
                 var lastLogEntry = { time: 0, power: 0 };  // for energyCounter
                 // counterFile for saving 'totalConsumption' and 'resetTotal'
                 const counterFile = historyCounterFile();
+                const saveCounters = makeCounterSaver( counterFile );
 
                 function writeCounterFile() {
-                    let saveObj = { totalConsumption: state.totalConsumption, resetTotal: state.resetTotal };
-                    fs.writeFile( counterFile, JSON.stringify( saveObj ), 'utf8', function( err ) {
-                        if( err ) {
-                            log( 'Error: cannot write file to save totalConsumption' );
-                        }
-                    } );
+                    saveCounters( { totalConsumption: state.totalConsumption, resetTotal: state.resetTotal } );
                 }
 
                 if( energyCounter ) {
                     // load TotalConsumption counter from counterFile
-                    fs.readFile( counterFile, 'utf8', function( err, data ) {
-                        let cnt = 0;
-                        let res = Math.floor( Date.now() / 1000 ) - 978307200;  // seconds since 01.01.2001
-                        if( err ) {
-                            log.debug( 'No data loaded for totalConsumption' );
-                        } else {
-                            cnt = JSON.parse( data ).totalConsumption;
-                            res = JSON.parse( data ).resetTotal;
-                        }
+                    const defaults = { totalConsumption: 0, resetTotal: Math.floor( Date.now() / 1000 ) - 978307200 };  // seconds since 01.01.2001
+                    loadCounters( counterFile, defaults, function( { totalConsumption: cnt, resetTotal: res } ) {
                         service.addOptionalCharacteristic( Eve.Characteristics.TotalConsumption ); // to avoid warnings
                         addCharacteristic( service, 'totalConsumption', Eve.Characteristics.TotalConsumption, cnt );
                         historySvc.addOptionalCharacteristic( Eve.Characteristics.ResetTotal ); // to avoid warnings

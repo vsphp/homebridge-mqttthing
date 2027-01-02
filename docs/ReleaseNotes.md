@@ -3,6 +3,10 @@
 
 # Homebridge MQTT-Thing: Release Notes
 
+### Version 2.0.1
++ Fixed Homebridge stopping at every start when the file with saved counters (times opened, or total consumption) was damaged, for example by a power failure. Counters now start from 0, and the file is saved more safely
++ Fixed the Shelly AMAX codec not being able to arm or disarm the alarm unless `ShellyGen` is 1
+
 ### Version 2.0.0
 You don't have to change anything when updating. See [Updating from version 1 to version 2](UpdatingTo2.md) for what's different, and how to move your accessories to the platform.
 

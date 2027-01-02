@@ -426,6 +426,8 @@ For example, the following accessory configuration:
 
 The shellyAMAX Codec, created by Ferme de Pommerieux, allows the use of a Bosch AMAX alarm system with Shelly switches.
 
+Set `ShellyGen` to 1 for first generation Shelly devices, or 2 for later ones. For later devices, `name` is the MQTT prefix configured in the device, and 'Generic status update over MQTT' must be enabled in the device for the alarm's state to be received.
+
 Example configuration:
 
 ```json
